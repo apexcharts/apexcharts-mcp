@@ -30,6 +30,33 @@ export function readMetadataField(skillMarkdown, key) {
   return m ? m[1].trim() : null;
 }
 
+/**
+ * Parse `metadata.companions`: other npm packages a skill documents beside its
+ * main library, each pinned to the version its docs were verified against.
+ * apexcharts-skill documents the `apex-analyst` plugin, whose releases
+ * `library_version` (apexcharts) would never reveal.
+ *
+ * One flat string, `"pkg@x.y.z, @scope/pkg@x.y.z"`, rather than a YAML list:
+ * `readMetadataField` takes the first indented `npm:` it meets, so nested
+ * entries with their own `npm:` keys could shadow the skill's main field.
+ *
+ * @returns `[{ npm, version }]`, empty when the field is absent
+ */
+export function parseCompanions(spec) {
+  if (!spec) return [];
+  return spec
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      // lastIndexOf, so a scoped name's leading @ is not taken as the separator.
+      const at = entry.lastIndexOf('@');
+      return at > 0
+        ? { npm: entry.slice(0, at), version: entry.slice(at + 1) }
+        : { npm: entry, version: null };
+    });
+}
+
 /** Strip a semver range operator (>=, ^, ~, =, v) to a bare `x.y.z`. */
 export function bareVersion(spec) {
   if (!spec) return null;
@@ -82,6 +109,7 @@ export async function loadSkill(skillPkg) {
     npm: readMetadataField(skillMd, 'npm'),
     github: readMetadataField(skillMd, 'github'),
     libraryVersion: readMetadataField(skillMd, 'library_version'),
+    companions: parseCompanions(readMetadataField(skillMd, 'companions')),
   };
 }
 
@@ -114,6 +142,7 @@ export async function loadSkillSource(skillPkg, srcRoot) {
     npm: readMetadataField(skillMd, 'npm'),
     github: readMetadataField(skillMd, 'github'),
     libraryVersion: readMetadataField(skillMd, 'library_version'),
+    companions: parseCompanions(readMetadataField(skillMd, 'companions')),
   };
 }
 

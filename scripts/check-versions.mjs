@@ -25,6 +25,13 @@
  * Skill files are located via each package's `skillFile` export rather than
  * hardcoded node_modules paths (works under pnpm strict / yarn PnP).
  *
+ * A skill may also document companion packages (`metadata.companions`, e.g.
+ * apexcharts-skill's `"apex-analyst@0.7.0"`). Each is checked the same way and
+ * printed under its skill. Its review block lists the files that name it
+ * rather than every reference, and links its npm versions page instead of
+ * GitHub releases, since a companion may live in a monorepo whose releases
+ * are not its own.
+ *
  * Release notes are fetched via the `gh` CLI (public repos, uses your existing
  * gh auth). If `gh` is missing or the call fails, the review block still prints
  * the checklist and points you at the releases page.
@@ -34,6 +41,7 @@
  *   node scripts/check-versions.mjs --json   # machine-readable JSON, never exits 1
  */
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 import {
@@ -87,6 +95,36 @@ async function fetchReleases(github, fromBare, toBare) {
   return { releases, error: null, truncated };
 }
 
+/** Newest published version of an npm package. Returns { latest, latestError }. */
+async function npmLatest(pkg) {
+  try {
+    const { stdout } = await run('npm', ['view', pkg, 'version'], { timeout: 30_000 });
+    return { latest: stdout.trim(), latestError: null };
+  } catch (err) {
+    return { latest: null, latestError: err.shortMessage || err.message };
+  }
+}
+
+/**
+ * Check one companion package against the version the skill pins it to, and
+ * find the reference files that name it: those are the ones to re-read when it
+ * moves, not the skill's whole reference set.
+ */
+async function inspectCompanion(skill, companion) {
+  const { latest, latestError } = await npmLatest(companion.npm);
+  const verifiedBare = bareVersion(companion.version);
+  const drift = latest != null && verifiedBare != null && compareSemver(latest, verifiedBare) > 0;
+  const mentionedIn = [];
+  for (const f of skill.referenceFiles) {
+    try {
+      if ((await readFile(skill.referencePath(f), 'utf8')).includes(companion.npm)) mentionedIn.push(f);
+    } catch {
+      /* an unreadable reference is the skill tests' concern, not this report's */
+    }
+  }
+  return { npm: companion.npm, verified: companion.version, verifiedBare, latest, latestError, drift, mentionedIn };
+}
+
 async function inspectProduct(skillPkg) {
   // Resolve SKILL.md fields, package version, and reference list from the
   // installed package — this checker reports drift of what SHIPS, so it reads
@@ -94,16 +132,8 @@ async function inspectProduct(skillPkg) {
   const skill = await loadSkill(skillPkg);
   const { referenceFiles, npm: upstream, github, libraryVersion: verifiedSpec } = skill;
 
-  let latest = null;
-  let latestError = null;
-  if (upstream) {
-    try {
-      const { stdout } = await run('npm', ['view', upstream, 'version'], { timeout: 30_000 });
-      latest = stdout.trim();
-    } catch (err) {
-      latestError = err.shortMessage || err.message;
-    }
-  }
+  const { latest, latestError } = upstream ? await npmLatest(upstream) : { latest: null, latestError: null };
+  const companions = await Promise.all(skill.companions.map((c) => inspectCompanion(skill, c)));
 
   const verifiedBare = bareVersion(verifiedSpec);
   const isRange = verifiedSpec != null && verifiedBare != null && verifiedSpec !== verifiedBare;
@@ -127,6 +157,7 @@ async function inspectProduct(skillPkg) {
     drift,
     referenceFiles,
     review,
+    companions,
   };
 }
 
@@ -154,6 +185,14 @@ for (const r of results) {
   console.log(
     `${pad(r.upstream, 18)}${pad(r.skillVersion, 12)}${pad(r.verified, 14)}${pad(r.latest, 12)}${status}`,
   );
+  for (const c of r.companions) {
+    let cStatus;
+    if (c.latestError) cStatus = `⚠ npm lookup failed (${c.latestError})`;
+    else if (c.drift) { cStatus = `⬆ behind: review ${c.npm} ${c.verifiedBare} → ${c.latest}`; drifted++; }
+    else if (c.verifiedBare == null) cStatus = '⚠ no version in metadata.companions';
+    else cStatus = '✓ up to date';
+    console.log(`${pad(`  + ${c.npm}`, 18)}${pad('companion', 12)}${pad(c.verified, 14)}${pad(c.latest, 12)}${cStatus}`);
+  }
 }
 
 // Per-skill review blocks: what changed upstream + which references to re-read.
@@ -177,6 +216,17 @@ for (const r of results.filter((r) => r.drift)) {
   }
   console.log('  References to review (check each for relevance):');
   for (const f of ['SKILL.md', ...r.referenceFiles]) console.log(`    [ ] ${f}`);
+}
+
+// Companion review blocks: only the files that name the companion.
+for (const r of results) {
+  for (const c of r.companions.filter((c) => c.drift)) {
+    console.log();
+    console.log(`▸ ${c.npm}  (companion in ${r.skill}; verified ${c.verifiedBare} → latest ${c.latest})`);
+    console.log(`    releases: https://www.npmjs.com/package/${c.npm}?activeTab=versions`);
+    console.log(`  References to review, then bump metadata.companions in SKILL.md:`);
+    for (const f of ['SKILL.md', ...c.mentionedIn]) console.log(`    [ ] ${f}`);
+  }
 }
 
 console.log();
