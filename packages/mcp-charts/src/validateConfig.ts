@@ -122,6 +122,7 @@ export function validateChartConfig(config: unknown): ValidationResult {
   checkTier2Type(type, config.series, issues);
   checkFeatureImports(config, issues);
   checkOptionKeys(config, issues);
+  checkAnalystPlugin(config, issues);
   checkAxisBounds(config, issues);
   if (isObject(config.theme)) {
     // theme.tokens and theme.designSystem (the latter read only while
@@ -814,6 +815,88 @@ function checkOptionKeys(config: AnyObj, issues: ValidationIssue[]): void {
         : 'Remove it, or move it under the option group that reads it.',
     });
   }
+}
+
+/**
+ * The tool ids `plugins[].options.tools` accepts in apex-analyst 0.7.0, in its
+ * toolbar order: the `TOOLS` registry in the shipped bundle. 0.7.0 added
+ * `kpis`. Re-read the bundle when `metadata.companions` in apexcharts-skill
+ * moves to a new apex-analyst.
+ */
+export const ANALYST_TOOL_IDS = [
+  'summary',
+  'kpis',
+  'data',
+  'trend',
+  'movingAverage',
+  'ema',
+  'bands',
+  'limits',
+  'anomalies',
+  'contribution',
+  'correlations',
+  'distribution',
+  'cumulative',
+  'forecast',
+  'focus',
+  'selection',
+  'register',
+  'narrative',
+  'present',
+];
+
+/** The name apex-analyst registers under (`PLUGIN_NAME` in apex-analyst 0.7.0). */
+const ANALYST_PLUGIN_NAME = 'analyst';
+
+function checkAnalystPlugin(config: AnyObj, issues: ValidationIssue[]): void {
+  if (!Array.isArray(config.plugins)) return;
+  config.plugins.forEach((entry, i) => {
+    if (!isObject(entry) || typeof entry.name !== 'string') return;
+    const name = entry.name;
+
+    // The package is apex-analyst but the plugin is 'analyst'. Any other name
+    // matches no registered plugin, so the chart renders with no toolbar.
+    if (name !== ANALYST_PLUGIN_NAME && name.toLowerCase().replace(/[^a-z]/g, '') === 'apexanalyst') {
+      issues.push({
+        severity: 'warning',
+        rule: 'analyst-plugin-name',
+        path: `plugins[${i}].name`,
+        message: `apex-analyst registers its plugin as "${ANALYST_PLUGIN_NAME}", not "${name}", so this entry attaches nothing and no toolbar appears.`,
+        fix: `Use plugins: [{ name: '${ANALYST_PLUGIN_NAME}' }].`,
+      });
+      return;
+    }
+    if (name !== ANALYST_PLUGIN_NAME || !isObject(entry.options)) return;
+
+    // Analyst.applicableTools: a non-array `tools` means every tool, and each
+    // id is matched exactly, so an unknown one is dropped with no console
+    // message and its button is simply missing.
+    const tools = entry.options.tools;
+    if (tools === undefined) return;
+    if (!Array.isArray(tools)) {
+      issues.push({
+        severity: 'warning',
+        rule: 'analyst-tools-not-array',
+        path: `plugins[${i}].options.tools`,
+        message: 'apex-analyst reads `tools` only as an array of tool ids. Anything else is ignored and the toolbar shows every tool.',
+        fix: `Pass an array, e.g. tools: ['summary', 'trend'].`,
+      });
+      return;
+    }
+    tools.forEach((id, j) => {
+      if (typeof id === 'string' && ANALYST_TOOL_IDS.includes(id)) return;
+      const nearest = typeof id === 'string' ? nearestName(id, ANALYST_TOOL_IDS) : '';
+      issues.push({
+        severity: 'warning',
+        rule: 'analyst-unknown-tool',
+        path: `plugins[${i}].options.tools[${j}]`,
+        message: `apex-analyst has no tool ${JSON.stringify(id) ?? String(id)}. It is dropped without a console message, so its button is missing from the toolbar.`,
+        fix:
+          (nearest ? `Did you mean "${nearest}"? ` : '') +
+          `Tool ids are case-sensitive: ${ANALYST_TOOL_IDS.join(', ')}.`,
+      });
+    });
+  });
 }
 
 function checkAxisBounds(config: AnyObj, issues: ValidationIssue[]): void {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHART_CATALOG, getChartInfo } from '../src/chartCatalog.js';
 import { generateChartConfig } from '../src/generateConfig.js';
-import { validateChartConfig } from '../src/validateConfig.js';
+import { ANALYST_TOOL_IDS, validateChartConfig } from '../src/validateConfig.js';
 
 function rules(result: ReturnType<typeof validateChartConfig>): string[] {
   return result.issues.map((i) => i.rule);
@@ -938,5 +938,70 @@ describe('validateChartConfig design-system switches', () => {
     const issues = switchIssues({ chart: { type: 'line' }, series: [{ data: [1, 2] }], theme: { tokens: 'false', designSystem: 0 } });
     expect(issues.map((i) => i.path).sort()).toEqual(['theme.designSystem', 'theme.tokens']);
     expect(issues.every((i) => i.severity === 'warning')).toBe(true);
+  });
+});
+
+describe('validateChartConfig: the apex-analyst plugin entry (apex-analyst 0.7.0)', () => {
+  const base = { chart: { type: 'line' }, series: [{ name: 'A', data: [1, 2] }] };
+  const analyst = (options: Record<string, unknown>) =>
+    validateChartConfig({ ...base, plugins: [{ name: 'analyst', options }] });
+  const analystRules = (r: ReturnType<typeof validateChartConfig>) =>
+    rules(r).filter((rule) => rule.startsWith('analyst-'));
+
+  it('accepts every tool id the shipped bundle registers, kpis, narrative and present included', () => {
+    const r = analyst({ tools: [...ANALYST_TOOL_IDS], enabled: true, label: 'Revenue' });
+    expect(ANALYST_TOOL_IDS).toHaveLength(19);
+    expect(ANALYST_TOOL_IDS).toContain('kpis');
+    expect(analystRules(r)).toEqual([]);
+    expect(r.ok).toBe(true);
+  });
+
+  it('warns about each tool id the toolbar would drop silently, naming the nearest real one', () => {
+    const r = analyst({ tools: ['summary', 'moving-average', 'Trend', 'search', 3] });
+    const unknown = r.issues.filter((i) => i.rule === 'analyst-unknown-tool');
+    expect(unknown.map((i) => i.path)).toEqual([
+      'plugins[0].options.tools[1]',
+      'plugins[0].options.tools[2]',
+      'plugins[0].options.tools[3]',
+      'plugins[0].options.tools[4]',
+    ]);
+    expect(unknown[0].fix).toContain('Did you mean "movingAverage"?');
+    // Ids are matched exactly, so a capitalised id is dropped too.
+    expect(unknown[1].fix).toContain('Did you mean "trend"?');
+    // Search is a toolbar button, not a tool id, and nothing is near it.
+    expect(unknown[2].fix).not.toContain('Did you mean');
+    expect(unknown[3].message).toContain('no tool 3');
+    expect(unknown.every((i) => i.severity === 'warning')).toBe(true);
+    expect(r.ok).toBe(true);
+  });
+
+  it('warns when tools is not an array, which the toolbar reads as every tool', () => {
+    const r = analyst({ tools: 'summary' });
+    expect(r.issues.filter((i) => i.rule === 'analyst-tools-not-array').map((i) => i.path)).toEqual([
+      'plugins[0].options.tools',
+    ]);
+    expect(analystRules(analyst({ enabled: false }))).toEqual([]);
+  });
+
+  it('warns when the entry uses the package name instead of the plugin name', () => {
+    const r = validateChartConfig({
+      ...base,
+      plugins: [{ name: 'apex-analyst', options: { tools: ['nope'] } }, { name: 'ApexAnalyst' }, { name: 'analyst' }],
+    });
+    expect(r.issues.filter((i) => i.rule === 'analyst-plugin-name').map((i) => i.path)).toEqual([
+      'plugins[0].name',
+      'plugins[1].name',
+    ]);
+    expect(r.issues[0].fix).toBe("Use plugins: [{ name: 'analyst' }].");
+    // A misnamed entry attaches nothing, so its tools are not judged as well.
+    expect(rules(r)).not.toContain('analyst-unknown-tool');
+  });
+
+  it('leaves every other plugin alone', () => {
+    const r = validateChartConfig({
+      ...base,
+      plugins: [{ name: 'watermark', options: { tools: ['anything'] } }, 'analyst', null],
+    });
+    expect(analystRules(r)).toEqual([]);
   });
 });
