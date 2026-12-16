@@ -16,6 +16,7 @@ export const SKILL_PACKAGES = [
   'apexgrid-skill',
   'apexstock-skill',
   'apexmaps-skill',
+  'apexthesis-skill',
 ];
 
 /**

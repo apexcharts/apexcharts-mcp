@@ -111,6 +111,13 @@ export const SURFACE_CONFIG = {
     classes: ['ApexStock'],
     optionsRootType: 'StockChartOptions',
   },
+  'apexthesis-skill': {
+    // A Lit element like apex-grid: configured through element properties
+    // (roles, question, options...), not one options tree, so no root is
+    // walked and its exported types land in the apiTypes dimension.
+    classes: ['ApexThesis'],
+    optionsRootType: null,
+  },
   'apexmaps-skill': {
     classes: ['ApexMaps'],
     optionsRootType: 'ApexMapsOptions',

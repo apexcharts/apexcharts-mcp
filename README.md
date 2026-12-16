@@ -1,8 +1,8 @@
 # apexcharts-mcp
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI assistants like Claude expert-level help with the **ApexCharts ecosystem**: charts, gantt, tree, sankey, grid, stock, and maps. It generates valid configs, catches common mistakes, and serves the official knowledge base for each product on demand, so the AI gets your visualization right the first time.
+A [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI assistants like Claude expert-level help with the **ApexCharts ecosystem**: charts, gantt, tree, sankey, grid, stock, maps, and the ApexThesis analysis component. It generates valid configs, catches common mistakes, and serves the official knowledge base for each product on demand, so the AI gets your visualization right the first time.
 
-One MCP, seven products. Tools are namespaced per product (`apexcharts_*`, `apexgantt_*`, `apextree_*`, `apexsankey_*`, `apexgrid_*`, `apexstock_*`, `apexmaps_*`) so you can use any combination together.
+One MCP, eight products. Tools are namespaced per product (`apexcharts_*`, `apexgantt_*`, `apextree_*`, `apexsankey_*`, `apexgrid_*`, `apexstock_*`, `apexmaps_*`, `apexthesis_*`) so you can use any combination together.
 
 ## Install
 
@@ -94,6 +94,7 @@ Once installed, the assistant uses the server's tools automatically. Things you 
 - *"How do I configure layer ordering in ApexSankey?"*
 - *"Explain `cellTemplate` in apex-grid and give me an example."*
 - *"Map unemployment by US state as a choropleth with ApexMaps."*
+- *"Add `<apex-thesis>` to my orders page to test whether the revenue drop is real."*
 
 The AI decides which tool to call. You don't invoke them directly.
 
@@ -109,12 +110,13 @@ The AI decides which tool to call. You don't invoke them directly.
 | **apexgrid** | `apexgrid_generate_config`, `apexgrid_validate_config`, `apexgrid_get_reference` |
 | **apexstock** | `apexstock_generate_config`, `apexstock_validate_config`, `apexstock_get_reference` |
 | **apexmaps** | `apexmaps_generate_config`, `apexmaps_validate_config`, `apexmaps_get_reference` |
+| **apexthesis** | `apexthesis_validate_config`, `apexthesis_get_reference` |
 
-Every product exposes `generate_config` (build a valid config from a short spec) and `validate_config` (check a config against its skill's rules and return structured issues), plus `get_reference` to read that product's knowledge base on demand. The chart tools add `apexcharts_list_types` (a typed catalog of the 30 supported chart types, including the v6 additions violin, funnel, pyramid, gauge, unit, waffle, sunburst and histogram, the v7.1 additions waterfall, dumbbell, streamgraph and raincloud, the v7.6 addition icicle, and `column`, the synonym for `bar` that `chart.type` accepts since v7.9; each entry's `bundle` field says whether the default bundle has the type or names the add-on import a Tier 2 type needs); `apexcharts_generate_config` covers all 30 and `apexcharts_validate_config` checks against 44 rules, including the `plugins` entry of the apex-analyst toolbar plugin. `apexcharts_list_products` is a meta tool that lists the products this server exposes, their tool names, and the upstream library version each product's guidance targets.
+Every product exposes `validate_config` (check a config against its skill's rules and return structured issues) and `get_reference` to read that product's knowledge base on demand, and every chart product also `generate_config` (build a valid config from a short spec). ApexThesis has no generator: its config is the host's own column roles and question. `apexthesis_validate_config` checks the element's properties (roles, question, preset questions, engine and dataset options) against what apex-thesis and its engine refuse, and never takes the rows: a config holding `data` is refused unread. The chart tools add `apexcharts_list_types` (a typed catalog of the 30 supported chart types, including the v6 additions violin, funnel, pyramid, gauge, unit, waffle, sunburst and histogram, the v7.1 additions waterfall, dumbbell, streamgraph and raincloud, the v7.6 addition icicle, and `column`, the synonym for `bar` that `chart.type` accepts since v7.9; each entry's `bundle` field says whether the default bundle has the type or names the add-on import a Tier 2 type needs); `apexcharts_generate_config` covers all 30 and `apexcharts_validate_config` checks against 44 rules, including the `plugins` entry of the apex-analyst toolbar plugin. `apexcharts_list_products` is a meta tool that lists the products this server exposes, their tool names, and the upstream library version each product's guidance targets.
 
 ## Limiting which products load
 
-By default, all seven products' tools are registered. To load only a subset, set `APEXCHARTS_MCP_PRODUCTS` to a comma-separated list of product ids:
+By default, all eight products' tools are registered. To load only a subset, set `APEXCHARTS_MCP_PRODUCTS` to a comma-separated list of product ids:
 
 ```json
 {
@@ -128,7 +130,7 @@ By default, all seven products' tools are registered. To load only a subset, set
 }
 ```
 
-Valid ids: `charts`, `gantt`, `tree`, `sankey`, `grid`, `stock`, `maps`. Unknown ids are skipped with a stderr warning; the server still starts.
+Valid ids: `charts`, `gantt`, `tree`, `sankey`, `grid`, `stock`, `maps`, `thesis`. Unknown ids are skipped with a stderr warning; the server still starts.
 
 ## Running over HTTP
 
@@ -177,6 +179,7 @@ Authoritative guidance comes from the per-product skill packages on npm:
 - [`apexgrid-skill`](https://www.npmjs.com/package/apexgrid-skill): columns/templates, data pipeline, sort/filter, state and interaction features (row pinning/reordering, undo-redo, validators, localization), framework integration, vanilla JS
 - [`apexstock-skill`](https://www.npmjs.com/package/apexstock-skill): OHLC data format, technical indicators, streaming/appendData, trading overlays, the analysis workspace (range statistics, drawdown, measurements, comparison), state and export, theming, framework wrappers
 - [`apexmaps-skill`](https://www.npmjs.com/package/apexmaps-skill): series data formats, geo joins, geometry registry, projections, scales, drilldown, framework wrappers
+- [`apexthesis-skill`](https://www.npmjs.com/package/apexthesis-skill): the apex-thesis README and REFERENCE split by topic (usage and Analyst mode, saving and exports, where the engine runs and data handling, the API, frameworks, troubleshooting, licence), plus its custom elements manifest. Generated from the published package, not hand-written
 
 They're regular dependencies: to pick up upstream improvements, bump the version in this repo's [package.json](package.json) and in the product's `packages/mcp-<id>/package.json` (see [CLAUDE.md](CLAUDE.md)). Each skill repo is the source of truth for its own docs.
 
@@ -209,6 +212,7 @@ apexcharts-mcp/
     mcp-grid/             # apexgrid_* tools
     mcp-stock/            # apexstock_* tools
     mcp-maps/             # apexmaps_* tools
+    mcp-thesis/           # apexthesis_* tools
 ```
 
 The build runs `tsc -b` across all workspaces, then bundles `src/index.ts` (plus all workspace packages) into a single `dist/index.js` via esbuild. Skill packages stay external because they resolve file paths via `import.meta.url`.

@@ -20,6 +20,7 @@ const external = [
   'apexgrid-skill',
   'apexstock-skill',
   'apexmaps-skill',
+  'apexthesis-skill',
 ];
 
 await build({

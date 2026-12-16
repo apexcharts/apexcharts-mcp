@@ -20,6 +20,18 @@ const JUNK: unknown[] = [1, 'x', null, {}];
 const GENERATE_ARGS: Record<string, Record<string, unknown>> = {
   apexcharts_generate_config: { type: 'line' },
 };
+/**
+ * A sample config for each validator that has no generator, with every array a
+ * caller could fill. A new validator without a generator must be added here,
+ * or the 'covers every validator' test fails rather than skipping it.
+ */
+const VALIDATE_ONLY: Record<string, Record<string, unknown>> = {
+  apexthesis_validate_config: {
+    roles: { time: 'date', measures: ['revenue'], dimensions: ['segment'], drivers: ['price'] },
+    question: { decision: 'Adjust the plan?', metric: 'revenue', filter: [{ column: 'segment', value: 'SMB' }] },
+    questions: [{ id: 'w', label: 'Weekly', question: { decision: 'Adjust?', filter: [{ column: 'segment', value: 'SMB' }] } }],
+  },
+};
 
 type Json = unknown;
 
@@ -44,7 +56,8 @@ function withArray(config: Json, path: (string | number)[], replacement: unknown
 }
 
 let client: Client;
-let pairs: { generate: string; validate: string }[];
+let pairs: { generate: string | null; validate: string }[];
+let validators: string[];
 
 beforeAll(async () => {
   const packages = new URL('../packages/', import.meta.url);
@@ -61,6 +74,10 @@ beforeAll(async () => {
   pairs = [...names]
     .filter((n) => n.endsWith('_generate_config') && names.has(n.replace('_generate_', '_validate_')))
     .map((generate) => ({ generate, validate: generate.replace('_generate_', '_validate_') }));
+  validators = [...names].filter((n) => n.endsWith('_validate_config'));
+  for (const validate of validators) {
+    if (!pairs.some((p) => p.validate === validate) && VALIDATE_ONLY[validate]) pairs.push({ generate: null, validate });
+  }
 });
 
 async function text(name: string, args: Record<string, unknown>): Promise<string> {
@@ -70,13 +87,15 @@ async function text(name: string, args: Record<string, unknown>): Promise<string
 
 describe('validator answers stay bounded', () => {
   it('covers every product that has a validator', () => {
-    expect(pairs.length).toBeGreaterThanOrEqual(7);
+    expect(pairs.length).toBeGreaterThanOrEqual(8);
+    const covered = new Set(pairs.map((p) => p.validate));
+    expect(validators.filter((v) => !covered.has(v)), 'add a sample to VALIDATE_ONLY').toEqual([]);
   });
 
   it('lists at most the cap per rule, plus one count, however many items are bad', async () => {
     let capped = 0;
     for (const { generate, validate } of pairs) {
-      const config = JSON.parse(await text(generate, GENERATE_ARGS[generate] ?? {}));
+      const config = generate ? JSON.parse(await text(generate, GENERATE_ARGS[generate] ?? {})) : VALIDATE_ONLY[validate];
       for (const path of arrayPaths(config)) {
         for (const junk of JUNK) {
           const answer = await text(validate, { config: withArray(config, path, Array(LENGTH).fill(junk)) });

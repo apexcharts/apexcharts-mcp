@@ -19,7 +19,7 @@ export function registerMetaTools(server: McpServer, modules: readonly ProductMo
       title: 'List ApexCharts products exposed by this server',
       annotations: { ...READ_ONLY_TOOL, title: 'List ApexCharts products exposed by this server' },
       description:
-        'Return every product (charts, gantt, tree, sankey, grid, stock, maps) currently exposed ' +
+        'Return every product (charts, gantt, tree, sankey, grid, stock, maps, thesis) currently exposed ' +
         'by this MCP server, with a "when to pick this" hint and the tool names it ' +
         'registers. Use this once at the start of a session to decide which product ' +
         "matches the user's task; then call that product's tools directly. " +

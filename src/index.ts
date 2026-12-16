@@ -20,9 +20,10 @@ import * as grid from '@apexcharts-mcp/grid';
 import * as maps from '@apexcharts-mcp/maps';
 import * as sankey from '@apexcharts-mcp/sankey';
 import * as stock from '@apexcharts-mcp/stock';
+import * as thesis from '@apexcharts-mcp/thesis';
 import * as tree from '@apexcharts-mcp/tree';
 
-const PRODUCT_MODULES = { charts, gantt, tree, sankey, grid, stock, maps } as const;
+const PRODUCT_MODULES = { charts, gantt, tree, sankey, grid, stock, maps, thesis } as const;
 type ProductKey = keyof typeof PRODUCT_MODULES;
 const PRODUCT_IDS = Object.keys(PRODUCT_MODULES) as ProductKey[];
 

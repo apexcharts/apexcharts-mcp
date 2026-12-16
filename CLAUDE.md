@@ -4,14 +4,14 @@ Project context for Claude Code working in this repo.
 
 ## What this is
 
-`apexcharts-mcp` is a Model Context Protocol server that exposes the entire ApexCharts ecosystem (apexcharts, apexgantt, apextree, apexsankey, apex-grid, apexstock, apexmaps) as namespaced tools for AI assistants. It speaks MCP over **stdio** by default (what IDE clients launch) and over **Streamable HTTP** with `--http` (what the hosted endpoint `mcp.apexcharts.com` runs; see "HTTP transport" below). It's distributed as a Node CLI (`bin: apexcharts-mcp`).
+`apexcharts-mcp` is a Model Context Protocol server that exposes the entire ApexCharts ecosystem (apexcharts, apexgantt, apextree, apexsankey, apex-grid, apexstock, apexmaps, and the ApexThesis analysis component apex-thesis) as namespaced tools for AI assistants. It speaks MCP over **stdio** by default (what IDE clients launch) and over **Streamable HTTP** with `--http` (what the hosted endpoint `mcp.apexcharts.com` runs; see "HTTP transport" below). It's distributed as a Node CLI (`bin: apexcharts-mcp`).
 
 ## Stack
 
 - TypeScript, ES modules, Node ≥ 18
 - `@modelcontextprotocol/sdk` (high-level `McpServer` API from `server/mcp.js`)
 - `zod` for tool input schemas
-- One `*-skill` npm package per product (`apexcharts-skill`, `apexgantt-skill`, `apextree-skill`, `apexsankey-skill`, `apexgrid-skill`, `apexstock-skill`, `apexmaps-skill`) — each ships SKILL.md and a `references/` directory and exports `{ skillFile, referencesDir, referencePath, referenceFiles }`
+- One `*-skill` npm package per product (`apexcharts-skill`, `apexgantt-skill`, `apextree-skill`, `apexsankey-skill`, `apexgrid-skill`, `apexstock-skill`, `apexmaps-skill`, `apexthesis-skill`): each ships SKILL.md and a `references/` directory and exports `{ skillFile, referencesDir, referencePath, referenceFiles }`
 - `vitest` for tests
 - `tsc -b` for typechecking; `esbuild` for the publish bundle
 
@@ -58,6 +58,7 @@ packages/
   mcp-grid/                         # @apexcharts-mcp/grid   — generate/validate/get_reference
   mcp-stock/                        # @apexcharts-mcp/stock  — generate/validate/get_reference (OHLC-aware)
   mcp-maps/                         # @apexcharts-mcp/maps   — generate/validate/get_reference (seven series types, geo registry)
+  mcp-thesis/                       # @apexcharts-mcp/thesis: validate/get_reference only (no generator, never the rows)
 ```
 
 Each workspace package is `private: true` — only the root `apexcharts-mcp` ships to npm, with all workspace code inlined by esbuild.
@@ -89,6 +90,8 @@ Each workspace package is `private: true` — only the root `apexcharts-mcp` shi
 | `apexmaps_get_reference`      | implemented | List or read files from the apexmaps-skill knowledge base.             |
 | `apexmaps_generate_config`    | implemented | Build a valid ApexMaps options object (choropleth/bubble/marker/arc/line/hexbin/pixel, geo registry pack, joinBy). |
 | `apexmaps_validate_config`    | implemented | Validate an ApexMaps config (geo.map present, geo.tiles url and webMercator projection, series union shapes, arc from/to, hexbin positions/aggregate, pixel shape/grid/lattice/spacing, [lon, lat] order, joinBy, scale/projection/palette names). |
+| `apexthesis_get_reference`    | implemented | List or read files from the apexthesis-skill knowledge base (the apex-thesis README and REFERENCE split by topic, plus its element manifest). |
+| `apexthesis_validate_config`  | implemented | Validate the properties set on `<apex-thesis>` (roles, question, preset questions, engine and dataset options, enumerated properties) against what apex-thesis and apexthesis-engine refuse or silently ignore. Refuses a config holding `data` without reading it. |
 
 ### Validator rule conventions (charts)
 
@@ -133,6 +136,12 @@ Highlights:
 - `chart.stacked` works with `bar`, `area` and `line` (including mixed charts).
 - Multiple y-axes must be an array, each with `seriesName`. Horizontal bars take only one.
 - A validator rule is a claim about the library. Before adding or changing one, confirm it in the library source at the release tag and run the library's own samples through it: every rule the October 2026 audit removed or relaxed had been written from the skill text alone.
+
+### ApexThesis: never the rows
+
+`mcp-thesis` is deliberately smaller than the other products. ApexThesis promises that a person's rows go nowhere (its plans, D5 rule 1: no hosted analysis, no hosted MCP evidence tools), and this server runs hosted. So `apexthesis_validate_config` checks the shape of the element's properties only: a config holding `data` gets one `data-not-accepted` error and the value is never read or echoed, and every check that needs the rows (a column present, a filter value present, a measure with numbers) is left to the component. There is no `generate_config` (the config is the host's own column roles and question; a placeholder only invites guessed column names) and no analysis tool. A local MCP package with evidence tools waits for its counted trigger in the apex-thesis plans; do not add one here.
+
+Its rules mirror the engine's own checks (`validateQuestion`, `validateEngineOptions`, `checkFilter` in apexthesis-engine `core/validate.ts`, `resolveQuestion`, the roles and options checks in `createDataset`) and the component's setters, at the versions apexthesis-skill pins; the header of `packages/mcp-thesis/src/validateConfig.ts` lists where each comes from. When apex-thesis moves, re-read those files at the new tags before bumping the skill.
 
 ### Stdio transport caveat
 
@@ -222,4 +231,4 @@ So a green delta never means a skill is accurate. It means nothing NEW is missin
 
 ### Env-var product gating
 
-`APEXCHARTS_MCP_PRODUCTS=charts,gantt` (comma-separated, ids only) limits which products' tools are registered. Empty/unset = all seven. Unknown ids log a stderr warning and are skipped; the server still starts.
+`APEXCHARTS_MCP_PRODUCTS=charts,gantt` (comma-separated, ids only) limits which products' tools are registered. Empty/unset = all eight. Unknown ids log a stderr warning and are skipped; the server still starts.
