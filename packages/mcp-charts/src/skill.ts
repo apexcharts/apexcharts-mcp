@@ -68,6 +68,11 @@ export const REFERENCE_INDEX: ReferenceEntry[] = [
     description:
       'React, Vue 3, and Angular integration: props, lifecycle, avoiding double-render pitfalls, wrapper versions for apexcharts 8, and importing Tier 2 chart types and features once per app.',
   },
+  {
+    file: 'analyst.md',
+    description:
+      "The apex-analyst plugin (0.7.0, a separate npm package, needs apexcharts 7.2.0+): a toolbar of 19 viewer-driven analysis tools (summary, KPIs, data, trend, moving average, EMA, bands, control limits, anomalies, contribution, correlations, distribution, cumulative, forecast, focus, selection, register, narrative, present). Install with install(ApexCharts) and plugins: [{ name: 'analyst', options }]; which charts get which tool, which apexcharts versions unlock what, the Premium licence split (summary, data and trend are free), theming, TypeScript, the summarize / finite / linearFit helpers, and why no toolbar appears.",
+  },
 ];
 
 const reader = createReferenceReader(REFERENCE_INDEX, skill);
