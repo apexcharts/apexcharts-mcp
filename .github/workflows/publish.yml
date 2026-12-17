@@ -108,3 +108,30 @@ jobs:
           else
             gh release create "$TAG" --notes "$NOTES" --title "$TAG"
           fi
+
+      # Ships the release to the hosted endpoint, https://mcp.apexcharts.com/mcp:
+      # starts the website repo's "Deploy MCP to production" for exactly this
+      # version (apexcharts/website, .github/workflows/deploy-mcp-production.yml),
+      # which builds the tag pushed above, swaps the container on the box and
+      # rolls back by itself if the new version is unhealthy. Last, so it runs
+      # only once npm, the tag and the release all exist.
+      #
+      # GITHUB_TOKEN cannot start a workflow in another repository, so this uses
+      # WEBSITE_DEPLOY_TOKEN: a fine-grained token for apexcharts/website only,
+      # with the Actions permission (read and write) and nothing else. Without
+      # it the step warns and the release still succeeds; deploy by hand from
+      # the website repo's Actions tab. Prereleases are never deployed.
+      - name: Deploy to mcp.apexcharts.com
+        if: steps.check.outputs.tag == 'latest'
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_DEPLOY_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning title=Hosted deploy::WEBSITE_DEPLOY_TOKEN is not set, so $VERSION was not deployed to mcp.apexcharts.com. Run Deploy MCP to production in apexcharts/website by hand."
+            exit 0
+          fi
+          gh workflow run deploy-mcp-production.yml -R apexcharts/website --ref main \
+            -f action=deploy -f version="$VERSION"
+          echo "Started Deploy MCP to production for $VERSION:"
+          echo "https://github.com/apexcharts/website/actions/workflows/deploy-mcp-production.yml"

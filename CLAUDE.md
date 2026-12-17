@@ -158,7 +158,7 @@ The MCP server communicates via JSON-RPC on stdout. **Never `console.log` from s
 - **Keep-alive timeout is 65s**, above the AWS ALB's 60s idle timeout, so the balancer never reuses a socket Node is closing (a 502). Shutdown marks unsent responses `Connection: close` so a client's idle keep-alive socket cannot hold `SIGTERM` open.
 - **Access log**: one JSON line per `/mcp` request on stdout with the JSON-RPC method and tool name. Never log arguments: they carry users' data.
 - **Docker**: `COPY . .` then `npm ci`, whose `prepare` runs the full build, so a new product needs no Dockerfile change. `.dockerignore` must keep excluding `*.tsbuildinfo`: a stale one without its `dist/` makes `tsc -b` emit nothing.
-- **Deploy**: the website repo's `scripts/deploy-mcp.sh` builds the image from this repo's committed HEAD (`git archive`, never the working copy) and ships it to the prod box. Uncommitted work is never deployed.
+- **Deploy**: every release deploys itself. The last step of `publish.yml` dispatches the website repo's "Deploy MCP to production" workflow (`.github/workflows/deploy-mcp-production.yml` there) for the version just published, using the secret `WEBSITE_DEPLOY_TOKEN` (a fine-grained token for apexcharts/website only, Actions read and write). That workflow builds the release tag's commit (`git archive`) on a GitHub-hosted arm64 runner, swaps the container through the self-hosted runner on the box, and rolls back by itself when the new version is unhealthy. Redeploys and rollbacks are a button in the website repo's Actions tab. The website repo's `scripts/deploy-mcp.sh` (needs the VPN) is the fallback; it builds this repo's committed HEAD. Uncommitted work is never deployed.
 
 ### Changing dependencies: use npm 11
 
