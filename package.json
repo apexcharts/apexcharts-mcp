@@ -1,6 +1,6 @@
 {
   "name": "apexcharts-mcp",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "mcpName": "com.apexcharts/mcp",
   "description": "Model Context Protocol server exposing the ApexCharts ecosystem (charts, gantt, tree, sankey, grid, stock, maps, thesis) as tools for AI assistants",
   "repository": {
